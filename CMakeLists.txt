@@ -20,7 +20,6 @@ set_target_properties(
     PROPERTIES
         CXX_STANDARD 23
         OUTPUT_NAME "BokutachiIR${CONF_SUFFIX}${ARCH_SUFFIX}"
-        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
 )
 target_compile_definitions(BokutachiIR PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(BokutachiIR PUBLIC ./include/)
