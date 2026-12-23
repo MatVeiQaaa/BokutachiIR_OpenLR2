@@ -241,6 +241,7 @@ static SendScoreStatus OLR2_IR_API SendScore(const IRScoreV1& score)
     if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
     {
         Logger(std::format("Couldn't POST: {}", r.error.message));
+        // FIXME: OpenLR2 never notifies if all attempts failed and it never calls us again
         return SendScoreStatus::Retry;
     }
 
