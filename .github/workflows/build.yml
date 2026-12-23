@@ -2,6 +2,11 @@ name: Build
 
 on: [push, workflow_dispatch]
 
+env:
+  # Explicitly point to 'default' instead of 'x-gha'.
+  # I can't find where exactly, but lukka/run-vcpkg sets it somewhere.
+  VCPKG_BINARY_SOURCES: "clear;default,readwrite"
+
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -34,8 +39,17 @@ jobs:
           sudo apt-get install --yes libcpr-dev nlohmann-json3-dev
         if: startsWith(matrix.os, 'ubuntu')
 
-      - name: Setup vcpkg
+      - name: Set up vcpkg
         uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgJsonGlob: "vcpkg.json" # Only look for 'vcpkg.json' in the repo root.
+        if: startsWith(matrix.os, 'windows')
+
+      - name: Cache vcpkg dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }} # Set by lukka/run-vcpkg
+          key: vcpkg-${{ runner.os }}-${{ matrix.configure-preset }}-${{ hashFiles('vcpkg-triplets/*', 'vcpkg-configuration.json', 'vcpkg.json') }}-resetcache261223
         if: startsWith(matrix.os, 'windows')
 
       - name: Configure
