@@ -180,8 +180,7 @@ static std::string FormJSONString(const IRScoreV1& score)
     const std::chrono::seconds unixTimestamp =
         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch());
 
-    const std::string md5 =
-        hashIsCourse ? std::string(score.song.hash.begin() + 32, score.song.hash.end()) : score.song.hash;
+    const std::string_view md5 = hashIsCourse ? std::string_view(score.song.hash).substr(32) : score.song.hash;
 
     json scorePacket = {{"version", {{"major", version.major}, {"minor", version.minor}, {"patch", version.patch}}},
                         {"unixTimestamp", unixTimestamp.count()},
