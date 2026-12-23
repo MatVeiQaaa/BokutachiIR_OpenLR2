@@ -217,10 +217,16 @@ static std::string FormJSONString(const IRScoreV1& score)
     if (!hashIsCourse && isCourse && score.clearType > 1)
         scorePacket["scoreData"]["lamp"] = lamps[0];
 
-    if (score.settings.m_gas)
-        scorePacket["scoreData"]["extendedHpGraphs"] = {
-            {"groove", score.graphs.hp[0]}, {"hard", score.graphs.hp[1]},    {"hazard", score.graphs.hp[2]},
-            {"easy", score.graphs.hp[3]},   {"pattack", score.graphs.hp[4]}, {"gattack", score.graphs.hp[5]}};
+    if (!hashIsCourse)
+    {
+        // FIXME: scorePacket["scoreData"]["hpGraph"] is full of zeroes on dans, but Tachi expects it anyway. Fix that
+        // on Tachi.
+        // FIXME: same vein: make "easy" specifically optional on Tachi, then only put it into request `if (!isCourse)`.
+        if (score.settings.m_gas)
+            scorePacket["scoreData"]["extendedHpGraphs"] = {
+                {"groove", score.graphs.hp[0]}, {"hard", score.graphs.hp[1]},    {"hazard", score.graphs.hp[2]},
+                {"easy", score.graphs.hp[3]},   {"pattack", score.graphs.hp[4]}, {"gattack", score.graphs.hp[5]}};
+    }
 
     return scorePacket.dump(4);
 }
