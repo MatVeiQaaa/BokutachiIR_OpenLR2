@@ -1,9 +1,13 @@
 #include <LR2_customir_api.h>
 #include <cpr/cpr.h>
 
+#include <chrono>
+#include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <ios>
 #include <nlohmann/json.hpp>
 #include <print>
 #include <string>
@@ -46,7 +50,7 @@ static bool is_wine()
 static void Logger(std::string_view message)
 {
     std::println("[BokutachiIR] {}", message);
-    (void)fflush(stdout);
+    (void)std::fflush(stdout);
 
     std::ofstream logFile(path / "Bokutachi.log", std::ios_base::app);
     if (is_wine())
