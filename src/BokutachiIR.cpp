@@ -26,6 +26,7 @@ static constexpr struct version
     int minor = 1;
     int patch = 2;
 } version;
+static constexpr auto&& USER_AGENT = "BokutachiIR_OpenLR2/2.1.2";
 
 static struct
 {
@@ -67,7 +68,7 @@ struct TachiStatus
 static std::expected<std::string, std::string> FetchStatus(std::string_view baseUrl, std::string_view apiKey)
 {
     cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/status", baseUrl)},
-                               cpr::Timeout{std::chrono::seconds(5)}, cpr::Bearer{apiKey});
+                               cpr::Timeout{std::chrono::seconds(5)}, cpr::Bearer{apiKey}, cpr::UserAgent{USER_AGENT});
     if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
     return std::move(r.text);
@@ -245,7 +246,7 @@ static SendScoreStatus OLR2_IR_API SendScore(const IRScoreV1& score)
     cpr::Response r = cpr::Post(
         cpr::Url{hashIsCourse ? std::format("{}/course", sState.tachiUrlScoreSubmit) : sState.tachiUrlScoreSubmit},
         cpr::Timeout{std::chrono::seconds(30)}, cpr::Header{{"Content-Type", "application/json"}},
-        cpr::Bearer{sState.tachiApiKey}, cpr::Body{reqBody});
+        cpr::Bearer{sState.tachiApiKey}, cpr::Body{reqBody}, cpr::UserAgent{USER_AGENT});
 
     if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
     {
@@ -290,7 +291,7 @@ static std::expected<std::string, std::string> FetchChartId(std::string_view bas
     if (hashIsCourse)
         return std::unexpected(std::format("Tachi doesn't have course rankings (tried {})", hash));
     cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/search/chart-hash?search={}", baseUrl, hash)},
-                               cpr::Timeout{std::chrono::seconds(5)});
+                               cpr::Timeout{std::chrono::seconds(5)}, cpr::UserAgent{USER_AGENT});
     if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
     return std::move(r.text);
