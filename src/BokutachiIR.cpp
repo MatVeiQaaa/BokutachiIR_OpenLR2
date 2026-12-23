@@ -296,44 +296,59 @@ static SendScoreStatus OLR2_IR_API SendScore(const IRScoreV1& score)
     return SendScoreStatus::Ok;
 }
 
-static std::string OLR2_IR_API GetWebRankingUrl(const char* songHash_)
+struct TachiChartId
 {
-    std::string_view hash{songHash_};
-    const bool hashIsCourse = hash.size() > 32;
-    if (hashIsCourse)
-    {
-        Logger("Tachi doesn't have course rankings");
-        return "";
-    }
-
-    cpr::Response r = cpr::Get(cpr::Url{std::format("https://boku.tachi.ac/api/v1/search/chart-hash?search={}", hash)},
-                               cpr::Timeout{std::chrono::seconds(5)});
-    if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
-    {
-        Logger(std::format("chart-hash request for {} failed: {}", hash, r.error.message));
-        return "";
-    }
-
     std::string chartId;
     std::string game;
+};
+static std::expected<std::string, std::string> FetchChartId(std::string_view baseUrl, std::string_view hash)
+{
+    const bool hashIsCourse = hash.size() > 32;
+    if (hashIsCourse)
+        return std::unexpected(std::format("Tachi doesn't have course rankings (tried {})", hash));
+    cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/search/chart-hash?search={}", baseUrl, hash)},
+                               cpr::Timeout{std::chrono::seconds(5)});
+    if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
+        return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
+    return std::move(r.text);
+}
+static std::expected<std::optional<TachiChartId>, std::string> ParseChartIdFromSearch(std::string_view s)
+{
     try
     {
-        json log = json::parse(r.text);
+        json log = json::parse(s);
         if (!log["success"])
-        {
-            Logger(std::format("chart-hash request for {} !success: {}", hash, std::string(log["description"])));
-            return "";
-        }
-        chartId = log["body"]["charts"][0]["chartID"];
-        game = log["body"]["charts"][0]["game"];
+            return std::unexpected(std::format("!success: {}", std::string(log["description"])));
+        const auto& charts = log["body"]["charts"];
+        if (charts.empty())
+            return std::nullopt;
+        return std::optional{TachiChartId{.chartId = charts[0]["chartID"], .game = charts[0]["game"]}};
     }
     catch (json::exception& e)
     {
-        Logger(std::format("chart-hash request for {} JSON exception: {}", hash, e.what()));
+        return std::unexpected(std::format("JSON exception: {}", e.what()));
+    }
+}
+
+static std::string OLR2_IR_API GetWebRankingUrl(const char* hash)
+{
+    const std::string_view baseUrl = std::string_view{url}.substr(0, url.find_first_of('/', 8));
+    const auto answer = FetchChartId(baseUrl, hash);
+    if (!answer)
+    {
+        Logger(std::format("GetWebRankingUrl({}): failed to fetch Tachi chart ID: {}", hash, answer.error()));
         return "";
     }
-
-    return std::format("https://boku.tachi.ac/games/{}/charts/{}", game, chartId);
+    const auto chartId = ParseChartIdFromSearch(*answer);
+    if (!chartId)
+    {
+        Logger(std::format("GetWebRankingUrl({}): failed to parse Tachi chart ID: {}", hash, chartId.error()));
+        Logger(std::format("Data was:\n{}", *answer));
+        return "";
+    }
+    if (!chartId->has_value())
+        return ""; // Chart explicitly not on Tachi. Don't log, it would be too noisy.
+    return std::format("{}/games/{}/charts/{}", baseUrl, (*chartId)->game, (*chartId)->chartId);
 }
 
 extern "C" OLR2_IR_EXPORT void OLR2_IR_API GetMethodTable(MethodTable& table)
