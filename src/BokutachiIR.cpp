@@ -4,14 +4,17 @@
 #include <chrono>
 #include <cstdio>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <ios>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <print>
 #include <string>
 #include <string_view>
+#include <utility>
 
 using json = nlohmann::ordered_json;
 
@@ -69,48 +72,39 @@ static const char* OLR2_IR_API GetName()
     return "BokutachiIR";
 }
 
-// \retval true Good
-static bool CheckTachiApi()
+struct TachiPermissions
 {
-    std::string baseUrl = url.substr(0, url.find_first_of('/', 8));
-    cpr::Response r =
-        cpr::Get(cpr::Url{baseUrl + "/api/v1/status"}, cpr::Timeout{std::chrono::seconds(5)}, cpr::Bearer{apiKey});
-
-    if (r.error.code != cpr::ErrorCode::OK)
-    {
-        Logger(std::format("Couldn't GET: {}", r.error.message));
-        return false;
-    }
-
+    bool submitScores;
+};
+struct TachiStatus
+{
+    std::optional<int> myId;
+    TachiPermissions permissions{};
+};
+static std::expected<std::string, std::string> FetchStatus(std::string_view baseUrl, std::string_view apiKey)
+{
+    cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/status", baseUrl)},
+                               cpr::Timeout{std::chrono::seconds(5)}, cpr::Bearer{apiKey});
+    if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
+        return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
+    return std::move(r.text);
+}
+static std::expected<TachiStatus, std::string> ParseStatus(std::string_view s)
+{
+    TachiStatus status{};
     try
     {
-        json json = json::parse(r.text);
-        if (json["body"]["whoami"] == nullptr)
-        {
-            Logger("Missing/Unknown API Key in 'BokutachiAuth.json'.");
-            return false;
-        }
-
-        bool permissionsGood = false;
+        json json = json::parse(s);
+        status.myId = json["body"]["whoami"];
         for (auto& permission : json["body"]["permissions"])
-        {
-            if (permission != "submit_score")
-                continue;
-            permissionsGood = true;
-            break;
-        }
-        if (!permissionsGood)
-        {
-            Logger("API Key in BokutachiAuth.json is missing 'submit_score' permission.");
-            return false;
-        }
+            if (permission == "submit_score")
+                status.permissions.submitScores = true;
     }
     catch (json::exception& e)
     {
-        Logger(std::format("JSON exception: {}", e.what()));
+        return std::unexpected(std::format("JSON exception: {}", e.what()));
     }
-
-    return true;
+    return status;
 }
 
 static bool OLR2_IR_API Login()
@@ -128,10 +122,38 @@ static bool OLR2_IR_API Login()
     }
     catch (const std::exception& e)
     {
-        Logger("'BokutachiAuth.json' is missing or malformed.");
+        Logger(std::format("'BokutachiAuth.json' is missing or malformed: {}", e.what()));
         return false;
     }
-    return CheckTachiApi();
+
+    const std::string_view baseUrl = std::string_view{url}.substr(0, url.find_first_of('/', 8));
+    const auto answer = FetchStatus(baseUrl, apiKey);
+    if (!answer)
+    {
+        Logger(std::format("failed to fetch Tachi status: {}", answer.error()));
+        return false;
+    }
+
+    const auto status = ParseStatus(*answer);
+    if (!status)
+    {
+        Logger(std::format("failed to parse Tachi status: {}", status.error()));
+        return false;
+    }
+
+    if (!status->myId.has_value())
+    {
+        Logger("missing/unknown API Key in 'BokutachiAuth.json'");
+        return false;
+    }
+
+    if (!status->permissions.submitScores)
+    {
+        Logger("API Key in 'BokutachiAuth.json' is missing 'submit_score' permission");
+        return false;
+    }
+
+    return true;
 }
 
 static const char* GetKeymode(int keymode)
