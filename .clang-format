@@ -1,0 +1,21 @@
+---
+Language: Cpp
+BasedOnStyle: microsoft
+AccessModifierOffset: -4
+AllowShortCaseLabelsOnASingleLine: true
+PointerAlignment: Left
+QualifierAlignment: Left
+
+# Match Google C++ Style Guide
+# https://chromium.googlesource.com/chromium/src/+/HEAD/.clang-format
+IncludeBlocks: Regroup
+IncludeCategories:
+  # Other C system headers.
+  - Regex: '^<.*\.h>'
+    Priority: 3
+  # C++ standard library headers.
+  - Regex: "^<.*>"
+    Priority: 4
+  # Other libraries.
+  - Regex: ".*"
+    Priority: 5
