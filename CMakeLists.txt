@@ -23,11 +23,19 @@ set_target_properties(
 )
 target_compile_definitions(BokutachiIR PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(BokutachiIR PUBLIC ./include/)
-target_link_libraries(BokutachiIR PRIVATE cpr::cpr nlohmann_json::nlohmann_json)
+target_link_libraries(BokutachiIR PUBLIC cpr::cpr nlohmann_json::nlohmann_json)
 target_sources(BokutachiIR PUBLIC ./src/BokutachiIR.cpp)
 install(TARGETS BokutachiIR)
 if(MSVC)
     install(FILES $<TARGET_PDB_FILE:BokutachiIR> DESTINATION bin)
 endif()
+
+enable_testing()
+
+add_executable(tests)
+set_target_properties(tests PROPERTIES CXX_STANDARD 23)
+target_sources(tests PUBLIC ./src/tests.cpp)
+target_link_libraries(tests PRIVATE BokutachiIR)
+add_test(NAME tests COMMAND tests)
 
 include(CPack)
