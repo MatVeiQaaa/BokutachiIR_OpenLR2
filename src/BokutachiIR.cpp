@@ -111,14 +111,14 @@ static bool OLR2_IR_API Login()
         return false;
     }
 
-    const auto answer = FetchStatus(sState.tachiUrlBase, sState.tachiApiKey);
-    if (!answer)
+    const auto statusAnswer = FetchStatus(sState.tachiUrlBase, sState.tachiApiKey);
+    if (!statusAnswer)
     {
-        Logger(std::format("failed to fetch Tachi status: {}", answer.error()));
+        Logger(std::format("failed to fetch Tachi status: {}", statusAnswer.error()));
         return false;
     }
 
-    const auto status = ParseStatus(*answer);
+    const auto status = ParseStatus(*statusAnswer);
     if (!status)
     {
         Logger(std::format("failed to parse Tachi status: {}", status.error()));
@@ -158,7 +158,7 @@ static std::string FormJSONString(const IRScoreV1& score)
     const bool isCourse = score.state.isCourse;
     const bool hashIsCourse = score.song.hash.length() > 32;
 
-    const std::chrono::seconds unixTimestamp =
+    const auto unixTimestamp =
         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch());
 
     const std::string_view md5 = hashIsCourse ? std::string_view(score.song.hash).substr(32) : score.song.hash;
@@ -286,12 +286,12 @@ static SendScoreStatus OLR2_IR_API SendScore(const IRScoreV1& score)
     return SendScoreStatus::Ok;
 }
 
-struct TachiChartId
+struct TachiChart
 {
-    std::string chartId;
+    std::string id;
     std::string game;
 };
-static std::expected<std::string, std::string> FetchChartId(std::string_view baseUrl, std::string_view hash)
+static std::expected<std::string, std::string> FetchSearchChart(std::string_view baseUrl, std::string_view hash)
 {
     const bool hashIsCourse = hash.size() > 32;
     if (hashIsCourse)
@@ -302,7 +302,7 @@ static std::expected<std::string, std::string> FetchChartId(std::string_view bas
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
     return std::move(r.text);
 }
-static std::expected<std::optional<TachiChartId>, std::string> ParseChartIdFromSearch(std::string_view s)
+static std::expected<std::optional<TachiChart>, std::string> ParseTachiSearchChart(std::string_view s)
 {
     try
     {
@@ -312,7 +312,10 @@ static std::expected<std::optional<TachiChartId>, std::string> ParseChartIdFromS
         const auto& charts = log["body"]["charts"];
         if (charts.empty())
             return std::nullopt;
-        return std::optional{TachiChartId{.chartId = charts[0]["chartID"], .game = charts[0]["game"]}};
+        return std::optional{TachiChart{
+            .id = charts[0]["chartID"],
+            .game = charts[0]["game"],
+        }};
     }
     catch (json::exception& e)
     {
@@ -322,22 +325,22 @@ static std::expected<std::optional<TachiChartId>, std::string> ParseChartIdFromS
 
 static std::string OLR2_IR_API GetWebRankingUrl(const char* hash)
 {
-    const auto answer = FetchChartId(sState.tachiUrlBase, hash);
+    const auto answer = FetchSearchChart(sState.tachiUrlBase, hash);
     if (!answer)
     {
         Logger(std::format("GetWebRankingUrl({}): failed to fetch Tachi chart ID: {}", hash, answer.error()));
         return "";
     }
-    const auto chartId = ParseChartIdFromSearch(*answer);
-    if (!chartId)
+    const auto chart = ParseTachiSearchChart(*answer);
+    if (!chart)
     {
-        Logger(std::format("GetWebRankingUrl({}): failed to parse Tachi chart ID: {}", hash, chartId.error()));
+        Logger(std::format("GetWebRankingUrl({}): failed to parse Tachi chart ID: {}", hash, chart.error()));
         Logger(std::format("Data was:\n{}", *answer));
         return "";
     }
-    if (!chartId->has_value())
+    if (!chart->has_value())
         return ""; // Chart explicitly not on Tachi. Don't log, it would be too noisy.
-    return std::format("{}/games/{}/charts/{}", sState.tachiUrlBase, (*chartId)->game, (*chartId)->chartId);
+    return std::format("{}/games/{}/charts/{}", sState.tachiUrlBase, (*chart)->game, (*chart)->id);
 }
 
 extern "C" OLR2_IR_EXPORT void OLR2_IR_API GetMethodTable(MethodTable& table)
