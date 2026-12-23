@@ -22,6 +22,7 @@ set_target_properties(
         OUTPUT_NAME "BokutachiIR${CONF_SUFFIX}${ARCH_SUFFIX}"
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
 )
+target_compile_definitions(BokutachiIR PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(BokutachiIR PUBLIC ./include/)
 target_link_libraries(BokutachiIR PRIVATE cpr::cpr nlohmann_json::nlohmann_json)
 target_sources(BokutachiIR PUBLIC ./src/BokutachiIR.cpp)
