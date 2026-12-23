@@ -206,16 +206,13 @@ static std::string FormJSONString(const IRScoreV1& score)
     }
 
     if (!hashIsCourse && isCourse && score.clearType > 1)
-    {
         scorePacket["scoreData"]["lamp"] = lamps[0];
-    }
 
     if (score.settings.m_gas)
-    {
         scorePacket["scoreData"]["extendedHpGraphs"] = {
             {"groove", score.graphs.hp[0]}, {"hard", score.graphs.hp[1]},    {"hazard", score.graphs.hp[2]},
             {"easy", score.graphs.hp[3]},   {"pattack", score.graphs.hp[4]}, {"gattack", score.graphs.hp[5]}};
-    }
+
     return scorePacket.dump(4);
 }
 
@@ -338,9 +335,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
 
     case DLL_PROCESS_DETACH:
         if (lpReserved != nullptr)
-        {
             break;
-        }
         break;
     }
     return TRUE;
