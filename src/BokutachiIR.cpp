@@ -27,10 +27,13 @@ static constexpr struct version
     int patch = 2;
 } version;
 
-static std::filesystem::path path;
-static std::string url;
-static std::string urlDan;
-static std::string apiKey;
+static struct
+{
+    std::filesystem::path thisDllDirectory;
+    std::string tachiApiKey;
+    std::string tachiUrlScoreSubmit;
+    std::string tachiUrlBase; // derived from 'tachiUrlScoreSubmit'
+} sState;
 
 constexpr const char* lamps[6] = {"NO PLAY", "FAIL", "EASY", "NORMAL", "HARD", "FULL COMBO"};
 constexpr const char* gauges[6] = {"GROOVE", "HARD", "HAZARD", "EASY", "P-ATTACK", "G-ATTACK"};
@@ -55,7 +58,7 @@ static void Logger(std::string_view message)
     std::println("[BokutachiIR] {}", message);
     (void)std::fflush(stdout);
 
-    std::ofstream logFile(path / "Bokutachi.log", std::ios_base::app);
+    std::ofstream logFile(sState.thisDllDirectory / "Bokutachi.log", std::ios_base::app);
     if (is_wine())
     {
         logFile << std::format("[{:%d-%m-%Y %X}] {}\n", std::chrono::system_clock::now(), message);
@@ -113,12 +116,13 @@ static bool OLR2_IR_API Login()
     {
         json config;
         {
-            std::ifstream conf(path / "BokutachiAuth.json");
+            std::ifstream conf(sState.thisDllDirectory / "BokutachiAuth.json");
             config = json::parse(conf);
         }
-        url = config.at("url");
-        urlDan = url + "/course";
-        apiKey = config.at("apiKey");
+        sState.tachiUrlScoreSubmit = config.at("url");
+        sState.tachiUrlBase =
+            std::string_view{sState.tachiUrlScoreSubmit}.substr(0, sState.tachiUrlScoreSubmit.find_first_of('/', 8));
+        sState.tachiApiKey = config.at("apiKey");
     }
     catch (const std::exception& e)
     {
@@ -126,8 +130,7 @@ static bool OLR2_IR_API Login()
         return false;
     }
 
-    const std::string_view baseUrl = std::string_view{url}.substr(0, url.find_first_of('/', 8));
-    const auto answer = FetchStatus(baseUrl, apiKey);
+    const auto answer = FetchStatus(sState.tachiUrlBase, sState.tachiApiKey);
     if (!answer)
     {
         Logger(std::format("failed to fetch Tachi status: {}", answer.error()));
@@ -260,9 +263,10 @@ static SendScoreStatus OLR2_IR_API SendScore(const IRScoreV1& score)
         return SendScoreStatus::Fail;
     }
 
-    cpr::Response r =
-        cpr::Post(cpr::Url{hashIsCourse ? urlDan : url}, cpr::Timeout{std::chrono::seconds(30)},
-                  cpr::Header{{"Content-Type", "application/json"}}, cpr::Bearer{apiKey}, cpr::Body{reqBody});
+    cpr::Response r = cpr::Post(
+        cpr::Url{hashIsCourse ? std::format("{}/course", sState.tachiUrlScoreSubmit) : sState.tachiUrlScoreSubmit},
+        cpr::Timeout{std::chrono::seconds(30)}, cpr::Header{{"Content-Type", "application/json"}},
+        cpr::Bearer{sState.tachiApiKey}, cpr::Body{reqBody});
 
     if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
     {
@@ -332,8 +336,7 @@ static std::expected<std::optional<TachiChartId>, std::string> ParseChartIdFromS
 
 static std::string OLR2_IR_API GetWebRankingUrl(const char* hash)
 {
-    const std::string_view baseUrl = std::string_view{url}.substr(0, url.find_first_of('/', 8));
-    const auto answer = FetchChartId(baseUrl, hash);
+    const auto answer = FetchChartId(sState.tachiUrlBase, hash);
     if (!answer)
     {
         Logger(std::format("GetWebRankingUrl({}): failed to fetch Tachi chart ID: {}", hash, answer.error()));
@@ -348,7 +351,7 @@ static std::string OLR2_IR_API GetWebRankingUrl(const char* hash)
     }
     if (!chartId->has_value())
         return ""; // Chart explicitly not on Tachi. Don't log, it would be too noisy.
-    return std::format("{}/games/{}/charts/{}", baseUrl, (*chartId)->game, (*chartId)->chartId);
+    return std::format("{}/games/{}/charts/{}", sState.tachiUrlBase, (*chartId)->game, (*chartId)->chartId);
 }
 
 extern "C" OLR2_IR_EXPORT void OLR2_IR_API GetMethodTable(MethodTable& table)
@@ -367,8 +370,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
     case DLL_PROCESS_ATTACH: {
         wchar_t modulePath[MAX_PATH]{};
         GetModuleFileNameW(hModule, modulePath, MAX_PATH);
-        path = modulePath;
-        path = path.parent_path();
+        sState.thisDllDirectory = modulePath;
+        sState.thisDllDirectory = sState.thisDllDirectory.parent_path();
         break;
     }
 
