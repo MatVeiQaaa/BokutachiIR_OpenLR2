@@ -40,34 +40,14 @@ constexpr const char* gauges[6] = {"GROOVE", "HARD", "HAZARD", "EASY", "P-ATTACK
 constexpr const char* gameModes[8] = {"7K", "5K", "14K", "10K", "9K"};
 constexpr const char* randomModes[6] = {"NORAN", "MIRROR", "RAN", "S-RAN", "H-RAN", "ALLSCR"};
 
-static bool is_wine()
-{
-#ifdef _WIN32
-    static const bool wine = []() {
-        auto* ntdll = GetModuleHandle("ntdll");
-        return ntdll != nullptr && static_cast<void*>(GetProcAddress(ntdll, "wine_get_version")) != nullptr;
-    }();
-    return wine;
-#else
-    return false;
-#endif // _WIN32
-}
-
 static void Logger(std::string_view message)
 {
     std::println("[BokutachiIR] {}", message);
     (void)std::fflush(stdout);
 
     std::ofstream logFile(sState.thisDllDirectory / "Bokutachi.log", std::ios_base::app);
-    if (is_wine())
-    {
-        logFile << std::format("[{:%d-%m-%Y %X}] {}\n", std::chrono::system_clock::now(), message);
-    }
-    else
-    {
-        const auto time = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
-        logFile << std::format("[{:%d-%m-%Y %X}] {}\n", time, message);
-    }
+    const auto time = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
+    logFile << std::format("[{:%d-%m-%Y %X}] {}\n", time, message);
 }
 
 static const char* OLR2_IR_API GetName()
