@@ -24,7 +24,7 @@ set_target_properties(
 target_compile_definitions(BokutachiIR PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(BokutachiIR PUBLIC ./include/)
 target_link_libraries(BokutachiIR PUBLIC cpr::cpr nlohmann_json::nlohmann_json)
-target_sources(BokutachiIR PUBLIC ./src/BokutachiIR.cpp)
+target_sources(BokutachiIR PRIVATE ./src/BokutachiIR.cpp)
 install(TARGETS BokutachiIR)
 if(MSVC)
     install(FILES $<TARGET_PDB_FILE:BokutachiIR> DESTINATION bin)
