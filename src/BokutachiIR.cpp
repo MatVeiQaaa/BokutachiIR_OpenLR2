@@ -69,8 +69,10 @@ static std::expected<std::string, std::string> FetchStatus(std::string_view base
 {
     cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/status", baseUrl)},
                                cpr::Timeout{std::chrono::seconds(5)}, cpr::Bearer{apiKey}, cpr::UserAgent{USER_AGENT});
-    if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
+    if (r.error)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
+    if (r.status_code / 100 == 5)
+        return std::unexpected(std::format("{} failed: {}", r.url.str(), r.status_code));
     return std::move(r.text);
 }
 static std::expected<TachiStatus, std::string> ParseStatus(std::string_view s)
@@ -254,10 +256,15 @@ static SendScoreStatus OLR2_IR_API SendScore(const IRScoreV1& score)
         cpr::Timeout{std::chrono::seconds(30)}, cpr::Header{{"Content-Type", "application/json"}},
         cpr::Bearer{sState.tachiApiKey}, cpr::Body{reqBody}, cpr::UserAgent{USER_AGENT});
 
-    if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
+    // FIXME: OpenLR2 never notifies if all attempts failed and it never calls us again
+    if (r.error)
     {
         Logger(std::format("Couldn't POST: {}", r.error.message));
-        // FIXME: OpenLR2 never notifies if all attempts failed and it never calls us again
+        return SendScoreStatus::Retry;
+    }
+    if (r.status_code / 100 == 5)
+    {
+        Logger(std::format("Couldn't POST: {}", r.status_code));
         return SendScoreStatus::Retry;
     }
 
@@ -298,8 +305,10 @@ static std::expected<std::string, std::string> FetchSearchChart(std::string_view
         return std::unexpected(std::format("Tachi doesn't have course rankings (tried {})", hash));
     cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/search/chart-hash?search={}", baseUrl, hash)},
                                cpr::Timeout{std::chrono::seconds(5)}, cpr::UserAgent{USER_AGENT});
-    if (r.error.code != cpr::ErrorCode::OK || r.status_code / 100 == 5)
+    if (r.error)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
+    if (r.status_code / 100 == 5)
+        return std::unexpected(std::format("{} failed: {}", r.url.str(), r.status_code));
     return std::move(r.text);
 }
 static std::expected<std::optional<TachiChart>, std::string> ParseTachiSearchChart(std::string_view s)
