@@ -70,10 +70,31 @@ jobs:
         if: ${{ matrix.package-name != '' }}
 
   release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    name: Release
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Show downloaded artifacts
+        run: ls -R artifacts
+
+      - name: Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: artifacts/**
+
+  release-nightly:
     if: github.ref_name == 'master'
     needs: build
-    name: "Release"
-    runs-on: ubuntu-24.04
+    name: Release nightly
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
