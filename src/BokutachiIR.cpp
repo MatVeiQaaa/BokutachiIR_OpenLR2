@@ -53,8 +53,7 @@ static struct
     std::filesystem::path thisDllDirectory;
     std::string tachiApiKey;
     std::string tachiUrlScoreSubmit;
-    std::string tachiUrlBase;  // derived from 'tachiUrlScoreSubmit'
-    std::string tachiUserName; // fetched from IR
+    std::string tachiUrlBase; // derived from 'tachiUrlScoreSubmit'
     int tachiUserId;
 } sState;
 
@@ -76,37 +75,6 @@ static void Logger(std::string_view message)
 static const char* OLR2_IR_API GetName()
 {
     return "BokutachiIR";
-}
-
-// id is outside of this struct
-struct TachiUser
-{
-    std::string name;
-};
-static std::expected<std::string, std::string> FetchUser(std::string_view baseUrl, std::string_view apiKey, int userId)
-{
-    cpr::Response r =
-        cpr::Get(cpr::Url{std::format("{}/api/v1/users/{}", baseUrl, userId)}, cpr::Timeout{std::chrono::seconds(5)},
-                 cpr::Bearer{apiKey}, cpr::UserAgent{MakeUserAgent()});
-    if (r.error)
-        return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
-    if (r.status_code / 100 == 5)
-        return std::unexpected(std::format("{} failed: {}", r.url.str(), r.status_code));
-    return std::move(r.text);
-}
-static std::expected<TachiUser, std::string> ParseUser(std::string_view s)
-{
-    TachiUser user{};
-    try
-    {
-        json json = json::parse(s);
-        user.name = json["body"]["username"];
-    }
-    catch (json::exception& e)
-    {
-        return std::unexpected(std::format("JSON exception: {}", e.what()));
-    }
-    return user;
 }
 
 struct TachiPermissions
@@ -187,21 +155,6 @@ static bool OLR2_IR_API Login()
         return false;
     }
     sState.tachiUserId = *status->myId;
-
-    const auto userAnswer = FetchUser(sState.tachiUrlBase, sState.tachiApiKey, sState.tachiUserId);
-    if (!userAnswer)
-    {
-        Logger(std::format("failed to fetch Tachi user: {}", userAnswer.error()));
-        return false;
-    }
-
-    auto user = ParseUser(*userAnswer);
-    if (!user)
-    {
-        Logger(std::format("failed to parse Tachi user: {}", user.error()));
-        return false;
-    }
-    sState.tachiUserName = std::move(user->name);
 
     if (!status->permissions.submitScores)
     {
