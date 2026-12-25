@@ -1,0 +1,8 @@
+#include <version.hpp>
+
+namespace TachiOpenLR2::Version
+{
+const int MAJOR = @BokutachiIR_OpenLR2_VERSION_MAJOR@;
+const int MINOR = @BokutachiIR_OpenLR2_VERSION_MINOR@;
+const int PATCH = @BokutachiIR_OpenLR2_VERSION_PATCH@;
+} // namespace TachiOpenLR2::Version

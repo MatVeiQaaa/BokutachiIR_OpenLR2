@@ -32,20 +32,17 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include <version.hpp>
 
 using json = nlohmann::ordered_json;
 using std::size_t;
 using std::uint64_t;
 
-// Technically hook version, but let's think of it as API version :^)
-// Although as the time of writing this we send more fields than BokutachiHook.
-static constexpr struct version
+static std::string MakeUserAgent()
 {
-    int major = 2;
-    int minor = 1;
-    int patch = 2;
-} version;
-static constexpr auto&& USER_AGENT = "BokutachiIR_OpenLR2/2.1.2";
+    return std::format("BokutachiIR_OpenLR2/{}.{}.{}", TachiOpenLR2::Version::MAJOR, TachiOpenLR2::Version::MINOR,
+                       TachiOpenLR2::Version::PATCH);
+}
 
 static constexpr size_t SCORES_PER_PAGE = 100;
 // We will do this many requests if necessary.
@@ -88,8 +85,9 @@ struct TachiUser
 };
 static std::expected<std::string, std::string> FetchUser(std::string_view baseUrl, std::string_view apiKey, int userId)
 {
-    cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/users/{}", baseUrl, userId)},
-                               cpr::Timeout{std::chrono::seconds(5)}, cpr::Bearer{apiKey}, cpr::UserAgent{USER_AGENT});
+    cpr::Response r =
+        cpr::Get(cpr::Url{std::format("{}/api/v1/users/{}", baseUrl, userId)}, cpr::Timeout{std::chrono::seconds(5)},
+                 cpr::Bearer{apiKey}, cpr::UserAgent{MakeUserAgent()});
     if (r.error)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
     if (r.status_code / 100 == 5)
@@ -122,8 +120,9 @@ struct TachiStatus
 };
 static std::expected<std::string, std::string> FetchStatus(std::string_view baseUrl, std::string_view apiKey)
 {
-    cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/status", baseUrl)},
-                               cpr::Timeout{std::chrono::seconds(5)}, cpr::Bearer{apiKey}, cpr::UserAgent{USER_AGENT});
+    cpr::Response r =
+        cpr::Get(cpr::Url{std::format("{}/api/v1/status", baseUrl)}, cpr::Timeout{std::chrono::seconds(5)},
+                 cpr::Bearer{apiKey}, cpr::UserAgent{MakeUserAgent()});
     if (r.error)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
     if (r.status_code / 100 == 5)
@@ -236,7 +235,10 @@ static std::string FormJSONString(const IRScoreV1& score)
 
     const std::string_view md5 = hashIsCourse ? std::string_view(score.song.hash).substr(32) : score.song.hash;
 
-    json scorePacket = {{"version", {{"major", version.major}, {"minor", version.minor}, {"patch", version.patch}}},
+    json scorePacket = {{"version",
+                         {{"major", TachiOpenLR2::Version::MAJOR},
+                          {"minor", TachiOpenLR2::Version::MINOR},
+                          {"patch", TachiOpenLR2::Version::PATCH}}},
                         {"unixTimestamp", unixTimestamp.count()},
                         {"md5", md5},
                         {"playerData",
@@ -325,7 +327,7 @@ static SendScoreStatus OLR2_IR_API SendScore(const IRScoreV1& score)
     cpr::Response r = cpr::Post(
         cpr::Url{hashIsCourse ? std::format("{}/course", sState.tachiUrlScoreSubmit) : sState.tachiUrlScoreSubmit},
         cpr::Timeout{std::chrono::seconds(30)}, cpr::Header{{"Content-Type", "application/json"}},
-        cpr::Bearer{sState.tachiApiKey}, cpr::Body{reqBody}, cpr::UserAgent{USER_AGENT});
+        cpr::Bearer{sState.tachiApiKey}, cpr::Body{reqBody}, cpr::UserAgent{MakeUserAgent()});
 
     // FIXME: OpenLR2 never notifies if all attempts failed and it never calls us again
     if (r.error)
@@ -376,7 +378,7 @@ static std::expected<std::string, std::string> FetchSearchChart(std::string_view
     if (hashIsCourse)
         return std::unexpected(std::format("Tachi doesn't have course rankings (tried {})", hash));
     cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/search/chart-hash?search={}", baseUrl, hash)},
-                               cpr::Timeout{std::chrono::seconds(5)}, cpr::UserAgent{USER_AGENT});
+                               cpr::Timeout{std::chrono::seconds(5)}, cpr::UserAgent{MakeUserAgent()});
     if (r.error)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
     if (r.status_code / 100 == 5)
