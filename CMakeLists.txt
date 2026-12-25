@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.23)
 
-project(BokutachiIR_OpenLR2 VERSION 2.1.2)
+project(BokutachiIR_OpenLR2 VERSION 2.9.9)
 
 configure_file(./src/version.cpp.in version.cpp)
 
