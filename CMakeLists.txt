@@ -30,7 +30,7 @@ target_sources(
     BokutachiIR
     PRIVATE ./src/BokutachiIR.cpp ${PROJECT_BINARY_DIR}/version.cpp
 )
-install(TARGETS BokutachiIR)
+install(TARGETS BokutachiIR RUNTIME DESTINATION bin)
 if(MSVC)
     install(FILES $<TARGET_PDB_FILE:BokutachiIR> DESTINATION bin)
 endif()
