@@ -1,5 +1,10 @@
 #include <LR2_customir_api.h>
-#include <cpr/cpr.h>
+#include <cpr/api.h>
+#include <cpr/bearer.h>
+#include <cpr/cprtypes.h>
+#include <cpr/response.h>
+#include <cpr/timeout.h>
+#include <cpr/user_agent.h>
 
 #include <chrono>
 #include <cstdio>
