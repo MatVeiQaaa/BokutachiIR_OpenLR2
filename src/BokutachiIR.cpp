@@ -325,18 +325,19 @@ struct TachiChart
     std::string game;
     size_t notesTotal;
 };
-static std::expected<std::string, std::string> FetchSearchChart(std::string_view baseUrl, std::string_view hash)
+static std::expected<std::optional<std::string>, std::string> FetchSearchChart(std::string_view baseUrl,
+                                                                               std::string_view hash)
 {
     const bool hashIsCourse = hash.size() > 32;
     if (hashIsCourse)
-        return std::unexpected(std::format("Tachi doesn't have course rankings (tried {})", hash));
+        return std::nullopt;
     cpr::Response r = cpr::Get(cpr::Url{std::format("{}/api/v1/search/chart-hash?search={}", baseUrl, hash)},
                                cpr::Timeout{std::chrono::seconds(5)}, cpr::UserAgent{MakeUserAgent()});
     if (r.error)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
     if (r.status_code / 100 == 5)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.status_code));
-    return std::move(r.text);
+    return std::optional(std::move(r.text));
 }
 static std::expected<std::optional<TachiChart>, std::string> ParseTachiSearchChart(std::string_view s)
 {
@@ -689,9 +690,11 @@ static openlr2::GetStatus OLR2_IR_API GetResultRank(const char* songHash, int re
             auto answer = FetchSearchChart(baseUrl, songHash);
             if (!answer)
                 return std::unexpected(std::format("failed to fetch chart search: {}", answer.error()));
-            if (auto res = WriteFile(MakeSearchChartCachePath(sState.thisDllDirectory, songHash), *answer); !res)
+            if (!*answer)
+                return std::nullopt;
+            if (auto res = WriteFile(MakeSearchChartCachePath(sState.thisDllDirectory, songHash), **answer); !res)
                 return std::unexpected(std::format("failed to write chart cache file: {}", res.error()));
-            return std::optional{std::move(*answer)};
+            return answer;
         },
 
         [songHash](std::string_view baseUrl, const TachiChart& chart,
@@ -758,14 +761,15 @@ static std::string OLR2_IR_API GetWebRankingUrl(const char* hash)
         Logger(std::format("GetWebRankingUrl({}): failed to fetch Tachi chart ID: {}", hash, answer.error()));
         return "";
     }
-    const auto chart = ParseTachiSearchChart(*answer);
+    if (!*answer)
+        return ""; // Chart explicitly not on Tachi. Don't log, it would be too noisy.
+    const auto chart = ParseTachiSearchChart(**answer);
     if (!chart)
     {
         Logger(std::format("GetWebRankingUrl({}): failed to parse Tachi chart ID: {}", hash, chart.error()));
-        Logger(std::format("Data was:\n{}", *answer));
         return "";
     }
-    if (!chart->has_value())
+    if (!chart)
         return ""; // Chart explicitly not on Tachi. Don't log, it would be too noisy.
     return std::format("{}/games/{}/charts/{}", sState.tachiUrlBase, (*chart)->game, (*chart)->id);
 }
