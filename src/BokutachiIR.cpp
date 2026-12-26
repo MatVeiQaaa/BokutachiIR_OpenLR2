@@ -477,8 +477,8 @@ std::expected<TachiPbsAuxillaryInfo, std::string> ParseTachiPbs(std::string_view
     }
 }
 
-static std::expected<std::string, std::string> FetchUserPb(std::string_view baseUrl, int userId,
-                                                           const TachiChart& chart)
+static std::expected<std::optional<std::string>, std::string> FetchUserPb(std::string_view baseUrl, int userId,
+                                                                          const TachiChart& chart)
 {
     cpr::Response r =
         cpr::Get(cpr::Url{std::format("{}/api/v1/users/{}/games/{}/pbs/{}", baseUrl, userId, chart.game, chart.id)},
@@ -487,6 +487,8 @@ static std::expected<std::string, std::string> FetchUserPb(std::string_view base
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.error.message));
     if (r.status_code / 100 == 5)
         return std::unexpected(std::format("{} failed: {}", r.url.str(), r.status_code));
+    if (r.status_code == 404)
+        return std::nullopt;
     return std::move(r.text);
 }
 
@@ -715,9 +717,11 @@ static openlr2::GetStatus OLR2_IR_API GetResultRank(const char* songHash, int re
             auto answer = FetchUserPb(baseUrl, userId, chart);
             if (!answer)
                 return std::unexpected(std::format("failed to fetch user PB: {}", answer.error()));
-            if (auto res = WriteFile(MakeUserPbPath(sState.thisDllDirectory, songHash, userId), *answer); !res)
+            if (!*answer)
+                return std::nullopt;
+            if (auto res = WriteFile(MakeUserPbPath(sState.thisDllDirectory, songHash, userId), **answer); !res)
                 return std::unexpected(std::format("failed to write user PB cache file: {}", res.error()));
-            return std::optional{FileContents{.contents = std::move(*answer), .lastModified = unixTimestamp}};
+            return std::optional{FileContents{.contents = std::move(**answer), .lastModified = unixTimestamp}};
         },
         songHash, out);
     if (!res)
